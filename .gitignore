@@ -3,6 +3,11 @@
 .idea/
 .vscode/
 
+# Root-level dev tooling and the nested local clone of the final project
+# (the digital project lives in its own GitHub repository)
+/artifacts/
+/dhg508-final-project/
+
 # Local environment and secrets
 .env
 .env.*

@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sacred Buildings — ask the database</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<style>
+  :root { --ink:#2b2118; --paper:#faf6ee; --accent:#8c2f2f; --line:#d8cdb8; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: Georgia, "Times New Roman", serif; background: var(--paper); color: var(--ink); }
+  header { background: var(--accent); color:#faf6ee; padding: 1.2rem 1.5rem; }
+  header .inner { max-width: 1100px; margin:0 auto; }
+  header h1 { margin:0; font-size:1.4rem; font-weight:600; letter-spacing:.5px; }
+  header p { margin:.3rem 0 0; font-size:.9rem; opacity:.9; }
+  .langbar { float:right; margin-left:1rem; }
+  .langbar button { font:inherit; font-size:.85rem; background:rgba(250,246,238,.15); color:#faf6ee; border:1px solid rgba(250,246,238,.5); border-radius:5px; padding:.2rem .7rem; cursor:pointer; }
+  .langbar button.on { background:#faf6ee; color:var(--accent); }
+  main { max-width: 1100px; margin: 0 auto; padding: 1.5rem; }
+  .panel { background:#fff; border:1px solid var(--line); border-radius:8px; padding:1.1rem 1.3rem; }
+  .panel h2 { margin:0 0 .7rem; font-size:1.08rem; letter-spacing:.3px; border-bottom:1px solid var(--line); padding-bottom:.4rem; }
+  .ask { display:flex; gap:.6rem; }
+  .ask input { flex:1; font: inherit; font-size:1rem; padding:.65rem .85rem; border:1px solid var(--line); border-radius:6px; background:#fff; }
+  .ask button { font: inherit; font-size:1rem; padding:.65rem 1.3rem; background:var(--ink); color:var(--paper); border:none; border-radius:6px; cursor:pointer; }
+  .ask button:hover { background:#43332a; }
+  button:disabled { opacity:.5; cursor: wait; }
+  .hint { font-size:.83rem; color:#6b5d4d; margin:.6rem 0 0; }
+  .hint code { background:#efe7d8; padding:.1rem .35rem; border-radius:4px; }
+  .note { font-size:.8rem; color:#8a7c69; margin:.7rem 0 0; font-style:italic; }
+  #status { margin-top:1rem; font-size:.9rem; color:var(--accent); min-height:1.2em; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:8px; padding:1.1rem 1.3rem; margin-top:1rem; }
+  .badge { display:inline-block; font-size:.72rem; letter-spacing:.4px; text-transform:uppercase; background:#efe7d8; color:var(--accent); border-radius:4px; padding:.15rem .5rem; margin-bottom:.7rem; }
+  #answer { white-space: pre-wrap; line-height:1.65; font-size:1.02rem; }
+  details { margin-top:1rem; border-top:1px dashed var(--line); padding-top:.7rem; }
+  summary { cursor:pointer; font-size:.9rem; color:#6b5d4d; }
+  #rows { font-family: Consolas, monospace; font-size:.75rem; background:#f4efe4; padding:.8rem; border-radius:6px; overflow-x:auto; white-space:pre-wrap; margin-top:.6rem; max-height:340px; overflow-y:auto; }
+  /* gallery (hidden by default) */
+  #gallery { margin-top:1.5rem; }
+  .wide { width:100%; margin-top:1.5rem; font:inherit; font-size:.95rem; padding:.7rem; background:#efe7d8; color:var(--accent); border:1px solid var(--line); border-radius:6px; cursor:pointer; }
+  .toolbar { display:flex; gap:.5rem; align-items:center; margin-bottom:1rem; }
+  .toolbar input[type=search] { flex:1; font:inherit; font-size:1rem; padding:.5rem .8rem; border:1px solid var(--line); border-radius:6px; background:#fff; }
+  .chips { display:flex; flex-wrap:wrap; gap:.4rem; margin-bottom:1.2rem; }
+  .chips button { font:inherit; font-size:.82rem; padding:.25rem .75rem; border:1px solid var(--line); background:#fff; color:var(--ink); border-radius:999px; cursor:pointer; }
+  .chips button.on { background:var(--ink); color:var(--paper); border-color:var(--ink); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(300px,1fr)); gap:1rem; }
+  .bcard { background:#fff; border:1px solid var(--line); border-radius:8px; overflow:hidden; display:flex; flex-direction:column; }
+  .bcard img, .bcard .ph { width:100%; height:170px; object-fit:cover; display:block; }
+  .bcard .ph { display:flex; align-items:center; justify-content:center; background:repeating-linear-gradient(45deg,#efe7d8,#efe7d8 12px,#e7dcc8 12px,#e7dcc8 24px); color:#8a7c69; font-size:2.4rem; }
+  .bcard .body { padding:.8rem 1rem 1rem; display:flex; flex-direction:column; gap:.4rem; flex:1; }
+  .bcard h3 { margin:0; font-size:1.02rem; line-height:1.3; }
+  .bcard .idno { font-family: Consolas, monospace; font-size:.72rem; color:#8a7c69; }
+  .bcard .meta { font-size:.85rem; color:#6b5d4d; }
+  .bcard details summary { cursor:pointer; font-size:.85rem; color:#6b5d4d; }
+  .bcard .fact { font-size:.9rem; line-height:1.55; white-space:pre-wrap; }
+  .bcard .textonly { font-size:.76rem; color:#8a7c69; font-style:italic; }
+  footer { text-align:center; font-size:.8rem; color:#8a7c69; padding:1rem 0 2rem; }
+  /* map */
+  #map { height: 500px; border-radius:8px; border:1px solid var(--line); }
+  #mapsection { margin-top:1.5rem; }
+  .mapbtns { display:flex; flex-wrap:wrap; gap:.6rem; margin-top:1.5rem; }
+  .mapbtns .wide { flex:1; margin-top:0; }
+  .mapfilter { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; margin:0 0 1rem; }
+  .mapfilter select { font:inherit; font-size:.9rem; padding:.35rem .6rem; border:1px solid var(--line); border-radius:6px; background:#fff; color:var(--ink); }
+  .mapfilter .lbl { font-size:.85rem; color:#6b5d4d; }
+  .leaflet-popup-content { font-family: Georgia, serif; }
+  .leaflet-popup-content b { font-size:1rem; }
+  .popupimg { width:100%; max-width:220px; height:120px; object-fit:cover; border-radius:4px; margin-bottom:.4rem; }
+  .popupid { font-family:Consolas,monospace; font-size:.7rem; color:#8a7c69; }
+</style>
+</head>
+<body>
+<header>
+  <div class="inner">
+    <span class="langbar">
+      <button id="lang-en" class="on">EN</button><button id="lang-zh">繁中</button>
+    </span>
+    <h1 id="t-title">Sacred Buildings — ask the database</h1>
+    <p id="t-subtitle">loading the database…</p>
+  </div>
+</header>
+<main>
+  <section class="panel">
+    <h2 id="t-asktitle">Ask the database</h2>
+    <div class="ask">
+      <input id="q" type="text" autocomplete="off" placeholder="e.g. Which sacred buildings are in Jerusalem?">
+      <button id="go">Ask</button>
+    </div>
+    <p class="hint" id="t-hint">Try <code>Which building has six minarets?</code> · <code>金廟在哪裏？</code> · <code>What is the tallest church?</code></p>
+    <p class="note" id="t-asknote">Answers may use only the database rows the server retrieves; every claim carries its row id.</p>
+  </section>
+  <div id="status"></div>
+  <div class="card" id="card" hidden>
+    <span class="badge" id="badge">model: deepseek-chat</span>
+    <div id="answer"></div>
+    <details id="rowsbox">
+      <summary id="rowsummary">rows used</summary>
+      <div id="rows"></div>
+    </details>
+  </div>
+  <div class="mapbtns">
+    <button id="mapbtn" class="wide"></button>
+    <button id="browse" class="wide"></button>
+  </div>
+  <section id="mapsection" hidden>
+    <h2 id="t-maptitle" style="font-size:1.1rem;border-bottom:1px solid var(--line);padding-bottom:.35rem;">World map</h2>
+    <p class="note" id="t-mapnote"></p>
+    <div class="mapfilter">
+      <span class="lbl" id="t-maprel"></span>
+      <span class="lbl" id="t-mapera" style="margin-left:.8rem;"></span>
+      <select id="era"><option value="all"></option></select>
+    </div>
+    <div class="chips" id="mapchips"></div>
+    <div id="map"></div>
+  </section>
+  <section id="gallery" hidden>
+    <h2 id="t-gallery" style="font-size:1.1rem;border-bottom:1px solid var(--line);padding-bottom:.35rem;">Gallery</h2>
+    <div class="toolbar"><input id="search" type="search" placeholder=""></div>
+    <div class="chips" id="chips"></div>
+    <div class="grid" id="grid"></div>
+  </section>
+</main>
+<footer id="t-footer">Week 5 app · DHG508 · grounded in the database; every claim carries its row id</footer>
+<script>
+"use strict";
+
+let BUILDINGS = [];
+let STATS = {};
+let LANG = "en";
+let FILTER = "all";
+
+const I18N = {
+  en: {
+    title: "Sacred Buildings — ask the database",
+    asktitle: "Ask the database",
+    gallery: "Gallery",
+    hint: 'Try <code>Which building has six minarets?</code> · <code>金廟在哪裏？</code> · <code>What is the tallest church?</code>',
+    ask: "Ask",
+    search: "Search a name, place, religion or year…",
+    rowsUsed: n => `rows used (${n}) — the only data the model saw`,
+    searching: "searching the database, then asking deepseek-chat…",
+    browse: n => `Browse all ${n} buildings`, hide: "Hide the catalog",
+    all: "All",
+    footer: "Week 5 app · DHG508 · grounded in the database; every claim carries its row id",
+    subtitle: s => `${s.buildings} buildings · ${s.with_photographs} with week-03 photographs · answers use only the database rows shown on this page.`,
+    asknote: "Answers may use only the database rows the server retrieves; every claim carries its row id.",
+    mapBtn: "World map", mapTitle: "Where the buildings are",
+    allEras: "All eras", mapRel: "Religion:", mapEra: "Built in era (100 years):",
+    mapOffline: "The map needs an internet connection to load its tiles.",
+    mapNote: "One pin per building, coloured by religion; clustered into numbered bubbles when zoomed out — zoom in to split them into single pins (from zoom 12 every pin stands alone). Pins are AI-assigned from each site's documented location — approximate for large complexes, whose pin marks the principal structure."
+  },
+  zh: {
+    title: "神聖建築資料庫——問答",
+    asktitle: "向資料庫提問",
+    gallery: "建築一覽",
+    hint: '試試 <code>哪座建築有六座宣禮塔？</code> · <code>金廟在哪裏？</code> · <code>世界最高的教堂是哪座？</code>',
+    ask: "提問",
+    search: "搜尋名稱、地點、宗教或年份…",
+    rowsUsed: n => `所用資料列（${n} 條）——模型僅能見到這些資料`,
+    searching: "正在搜尋資料庫，然後詢問 deepseek-chat…",
+    browse: n => `瀏覽全部 ${n} 座建築`, hide: "收起目錄",
+    all: "全部",
+    footer: "第五週應用程式 · DHG508 · 答案以資料庫為據；每一論斷皆附資料列編號",
+    subtitle: s => `${s.buildings} 座建築 · ${s.with_photographs} 座附第三週相片 · 答案只可用本頁所列的資料庫資料列。`,
+    asknote: "答案只可用伺服器檢索到的資料庫資料列；每一論斷皆附資料列編號。",
+    mapBtn: "世界地圖", mapTitle: "建築的世界分佈",
+    allEras: "所有時代", mapRel: "宗教：", mapEra: "建造時代（一百年為一時代）：",
+    mapOffline: "地圖需要互聯網連接以載入地圖磚。",
+    mapNote: "每座建築一枚圖釘，顏色代表宗教；縮小時以數字氣泡群組顯示，放大後拆開為單針（第12級起每針獨立）。圖釘根據各遺址的有記載位置由AI標註——大型建築群僅標主建築，位置為約略。"
+  }
+};
+
+const CHIPS = [
+  { key: "all",              en: "All",                 zh: "全部" },
+  { key: "Christianity",     en: "Christianity",        zh: "基督教" },
+  { key: "Orthodox",         en: "Orthodox",            zh: "東正教" },
+  { key: "Catholic",         en: "Catholic",            zh: "天主教" },
+  { key: "Anglican",         en: "Anglican",            zh: "聖公會" },
+  { key: "Lutheran",         en: "Lutheran",            zh: "信義宗" },
+  { key: "Islam",            en: "Islam",               zh: "伊斯蘭教" },
+  { key: "Judaism",          en: "Judaism",             zh: "猶太教" },
+  { key: "Buddhism",         en: "Buddhism",            zh: "佛教" },
+  { key: "Hinduism",         en: "Hinduism",            zh: "印度教" },
+  { key: "Sikhism",          en: "Sikhism",             zh: "錫克教" },
+  { key: "Shinto",           en: "Shinto",              zh: "神道教" },
+  { key: "Taoism",           en: "Taoism",              zh: "道教" },
+  { key: "Confucian",        en: "Confucian",           zh: "儒家" },
+  { key: "Jainism",          en: "Jainism",             zh: "耆那教" },
+  { key: "Bahai",            en: "Bahai",               zh: "巴哈伊" },
+  { key: "Zoroastrian",      en: "Zoroastrian",         zh: "祆教" },
+  { key: "folk religion",    en: "Chinese folk",        zh: "民間信仰" },
+  { key: "religion",         en: "Ancient / pre-modern", zh: "古代宗教" }
+];
+
+const t = k => I18N[LANG][k];
+
+// ---- map ----
+let MAP = null;
+let LAYER = null;
+let MAPFILTER = "all";
+let MAPERA = "all";
+
+function relColor(rel) {
+  const r = (rel || "").toLowerCase();
+  if (r.includes("islam")) return "#2e7d32";
+  if (r.includes("buddh")) return "#8c6d1f";
+  if (r.includes("hindu")) return "#d47b1f";
+  if (r.includes("judaism")) return "#1f7a8c";
+  if (r.includes("shinto")) return "#a63a50";
+  if (r.includes("sikhism")) return "#c24747";
+  if (r.includes("taoism") || r.includes("confucian")) return "#5c5cb0";
+  if (r.includes("jainism")) return "#b05c9e";
+  if (r.includes("bahai")) return "#2c8c99";
+  if (r.includes("zoroastrian")) return "#b8860b";
+  if (r.includes("folk")) return "#708023";
+  if (r.includes("religion")) return "#666666";   // ancient / pre-modern
+  if (r.includes("mormon") || r.includes("latter")) return "#4a6741";
+  if (r.includes("christianity") || r.includes("christian")) return "#3a6ea5";
+  return "#666666";
+}
+
+function eraBucket(year) {
+  return Math.floor(year / 100) * 100;
+}
+
+function eraLabel(b) {
+  if (b < 0) return `${-b - 99}–${-b} BCE`;
+  return `${b}–${b + 99}`;
+}
+
+function eraChoices() {
+  const set = new Set(BUILDINGS.filter(b => b.year !== null).map(b => eraBucket(b.year)));
+  return [...set].sort((a, b) => a - b);
+}
+
+function fillEraSelect() {
+  const sel = document.getElementById("era");
+  sel.innerHTML = "";
+  const all = document.createElement("option");
+  all.value = "all";
+  all.textContent = t("allEras");
+  sel.appendChild(all);
+  eraChoices().forEach(b => {
+    const o = document.createElement("option");
+    o.value = String(b);
+    o.textContent = eraLabel(b);
+    sel.appendChild(o);
+  });
+  sel.value = MAPERA;
+}
+
+function popupHtml(b) {
+  const zh = LANG === "zh";
+  const name = zh ? (b.building_zh || b.building) : b.building;
+  const date = zh ? (b.date_zh || b.date) : b.date;
+  const place = zh ? (b.names_places_zh || b.names_places) : b.names_places;
+  const rel = zh ? (b.religion_zh || b.religion) : b.religion;
+  const img = b.image_file ? `<img class="popupimg" src="/images/${b.image_file}" alt="">` : "";
+  return `<div style="max-width:240px">${img}
+    <span class="popupid">${b.id}</span><br><b>${name}</b><br>
+    <span class="badge">${rel}</span>
+    <div style="font-size:.82rem;color:#6b5d4d;margin-top:.3rem">${date}</div>
+    <div style="font-size:.82rem;color:#6b5d4d">${place}</div></div>`;
+}
+
+function visibleOnMap() {
+  return BUILDINGS.filter(b => {
+    if (b.lat === null || b.year === null) return false;
+    if (MAPFILTER !== "all" && !b.religion.toLowerCase().includes(MAPFILTER.toLowerCase())) return false;
+    if (MAPERA !== "all" && eraBucket(b.year) !== Number(MAPERA)) return false;
+    return true;
+  });
+}
+
+function renderMarkers() {
+  if (!MAP) return;
+  if (LAYER) LAYER.clearLayers();
+  visibleOnMap().forEach(b => {
+    L.circleMarker([b.lat, b.lng], {
+      radius: 6, weight: 1.5, color: "#fff", fillColor: relColor(b.religion), fillOpacity: 0.95
+    }).bindPopup(popupHtml(b)).addTo(LAYER);
+  });
+}
+
+function initMap() {
+  if (MAP || typeof L === "undefined") {
+    if (!MAP) document.getElementById("map").textContent = t("mapOffline");
+    return;
+  }
+  MAP = L.map("map", {worldCopyJump: true}).setView([25, 30], 2);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 18, attribution: "© OpenStreetMap contributors"
+  }).addTo(MAP);
+  // clusters: a numbered bubble per area when zoomed out; the bubbles
+  // break into single pins as you zoom in (all pins separate at zoom 12+)
+  LAYER = typeof L.markerClusterGroup === "function"
+    ? L.markerClusterGroup({disableClusteringAtZoom: 12}).addTo(MAP)
+    : L.layerGroup().addTo(MAP);
+  renderMarkers();
+}
+
+function applyI18n() {
+  document.getElementById("t-title").textContent = t("title");
+  document.getElementById("t-asktitle").textContent = t("asktitle");
+  document.getElementById("t-footer").textContent = t("footer");
+  document.getElementById("t-gallery").textContent = t("gallery");
+  document.getElementById("go").textContent = t("ask");
+  document.getElementById("search").placeholder = t("search");
+  document.getElementById("t-hint").innerHTML = t("hint");
+  document.getElementById("t-asknote").textContent = t("asknote");
+  document.getElementById("t-subtitle").textContent = t("subtitle")(STATS);
+  document.getElementById("browse").textContent = t("browse")(STATS.buildings || 0);
+  document.getElementById("mapbtn").textContent = t("mapBtn");
+  document.getElementById("t-maptitle").textContent = t("mapTitle");
+  document.getElementById("t-mapnote").textContent = t("mapNote");
+  document.getElementById("t-maprel").textContent = t("mapRel");
+  document.getElementById("t-mapera").textContent = t("mapEra");
+  renderMapChips();
+  fillEraSelect();
+  renderMarkers();
+  document.documentElement.lang = LANG === "zh" ? "zh-Hant" : "en";
+  renderChips(); renderGrid();
+}
+
+// ---- ask ----
+async function ask() {
+  const q = document.getElementById("q");
+  const go = document.getElementById("go");
+  const status = document.getElementById("status");
+  const card = document.getElementById("card");
+  const answer = document.getElementById("answer");
+  const rows = document.getElementById("rows");
+  const rowsummary = document.getElementById("rowsummary");
+  const question = q.value.trim();
+  if (!question) return;
+  go.disabled = true;
+  status.textContent = t("searching");
+  card.hidden = true;
+  try {
+    const r = await fetch("/api/ask", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({question})
+    });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error || r.statusText);
+    answer.textContent = data.answer;
+    rowsummary.textContent = t("rowsUsed")(data.rows.length);
+    rows.textContent = JSON.stringify(data.rows, null, 1);
+    card.hidden = false;
+    status.textContent = "";
+  } catch (err) {
+    status.textContent = "";
+    answer.textContent = err.message;
+    card.hidden = false;
+  } finally {
+    go.disabled = false;
+    q.focus();
+  }
+}
+
+// ---- gallery ----
+function buildCard(b) {
+  const card = document.createElement("div");
+  card.className = "bcard";
+  const zh = LANG === "zh";
+  const name = zh ? (b.building_zh || b.building) : b.building;
+  const date = zh ? (b.date_zh || b.date) : b.date;
+  const fact = zh ? (b.fact_zh || b.fact) : b.fact;
+  const place = zh ? (b.names_places_zh || b.names_places) : b.names_places;
+  const rel = zh ? (b.religion_zh || b.religion) : b.religion;
+  const media = b.image_file
+    ? Object.assign(document.createElement("img"),
+        { src: "/images/" + b.image_file, alt: b.building, loading: "lazy" })
+    : Object.assign(document.createElement("div"),
+        { className: "ph", textContent: name.charAt(0) });
+  card.appendChild(media);
+  const body = document.createElement("div");
+  body.className = "body";
+  body.innerHTML = `
+    <span class="idno">${b.id}</span>
+    <h3></h3>
+    <span class="badge"></span>
+    <div class="meta"></div>
+    <details><summary>…</summary><div class="fact"></div></details>
+    ${b.image_file ? "" : `<div class="textonly">${LANG === "zh" ? "純文字條目——資料庫中無相片" : "text-only entry — no photograph in the database"}</div>`}`;
+  body.querySelector("h3").textContent = name;
+  body.querySelector(".badge").textContent = rel;
+  body.querySelector(".meta").innerHTML =
+    `<div>${date}</div><div style="margin-top:.2rem">${place}</div>`;
+  body.querySelector(".fact").textContent = fact;
+  card.appendChild(body);
+  return card;
+}
+
+function visibleBuildings() {
+  const term = document.getElementById("search").value.trim().toLowerCase();
+  return BUILDINGS.filter(b => {
+    if (FILTER !== "all" && !b.religion.toLowerCase().includes(FILTER.toLowerCase())) return false;
+    if (!term) return true;
+    return ["id","building","date","fact","names_places","religion",
+            "building_zh","date_zh","fact_zh","names_places_zh","religion_zh"]
+      .some(k => b[k] && b[k].toLowerCase().includes(term));
+  });
+}
+
+function renderChips() {
+  const box = document.getElementById("chips");
+  box.innerHTML = "";
+  CHIPS.forEach(c => {
+    const b = document.createElement("button");
+    b.textContent = LANG === "zh" ? c.zh : c.en;
+    if (c.key === FILTER) b.classList.add("on");
+    b.onclick = () => { FILTER = c.key; renderChips(); renderGrid(); };
+    box.appendChild(b);
+  });
+}
+
+function renderMapChips() {
+  const box = document.getElementById("mapchips");
+  if (!box) return;
+  box.innerHTML = "";
+  CHIPS.forEach(c => {
+    const b = document.createElement("button");
+    b.textContent = LANG === "zh" ? c.zh : c.en;
+    if (c.key === MAPFILTER) b.classList.add("on");
+    b.onclick = () => { MAPFILTER = c.key; renderMapChips(); renderMarkers(); };
+    box.appendChild(b);
+  });
+}
+
+function renderGrid() {
+  const grid = document.getElementById("grid");
+  grid.innerHTML = "";
+  visibleBuildings().forEach(b => grid.appendChild(buildCard(b)));
+}
+
+// ---- init ----
+fetch("/api/buildings")
+  .then(r => { if (!r.ok) throw new Error("server returned " + r.status); return r.json(); })
+  .then(data => {
+    BUILDINGS = data.buildings; STATS = data.stats;
+    document.getElementById("lang-en").onclick = () => {
+      LANG = "en"; document.getElementById("lang-en").classList.add("on");
+      document.getElementById("lang-zh").classList.remove("on"); applyI18n(); };
+    document.getElementById("lang-zh").onclick = () => {
+      LANG = "zh"; document.getElementById("lang-zh").classList.add("on");
+      document.getElementById("lang-en").classList.remove("on"); applyI18n(); };
+    document.getElementById("search").addEventListener("input", renderGrid);
+    document.getElementById("go").addEventListener("click", ask);
+    document.getElementById("q").addEventListener("keydown", e => { if (e.key === "Enter") ask(); });
+    document.getElementById("browse").addEventListener("click", () => {
+      const g = document.getElementById("gallery");
+      g.hidden = !g.hidden;
+      document.getElementById("browse").textContent =
+        g.hidden ? t("browse")(STATS.buildings || 0) : t("hide");
+    });
+    document.getElementById("mapbtn").addEventListener("click", () => {
+      const m = document.getElementById("mapsection");
+      m.hidden = !m.hidden;
+      document.getElementById("mapbtn").textContent =
+        m.hidden ? t("mapBtn") : t("hide");
+      if (!m.hidden) {
+        initMap();
+        setTimeout(() => MAP && MAP.invalidateSize(), 80);
+      }
+    });
+    document.getElementById("era").addEventListener("change", e => {
+      MAPERA = e.target.value;
+      renderMarkers();
+    });
+    applyI18n();
+  })
+  .catch(err => {
+    document.getElementById("t-subtitle").textContent =
+      "Could not load the database: " + err.message +
+      " — is the server running? (python server.py, then open http://localhost:8000)";
+  });
+</script>
+</body>
+</html>
